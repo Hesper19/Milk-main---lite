@@ -221,6 +221,25 @@ function renderReplyLibrary() {
     const activeTabConfig = currentConfig.tabs.find(t => t.id === currentSubTab);
     if (activeTabConfig) list.classList.add(activeTabConfig.mode + '-mode');
 
+    // "新增"按钮默认显示，下面"摸鱼"这类有自己专属界面的子标签会再单独隐藏它，
+    // 这样无论从哪个标签切过来，按钮显隐状态都能正确复位。
+    const addBtnEl = document.getElementById('add-custom-reply');
+    if (addBtnEl) addBtnEl.style.display = '';
+
+    // ── "摸鱼"子标签：有自己独立的增删界面，交给 js/features/slacking.js 渲染，
+    //    不走下面通用的工具栏/字卡列表逻辑 ──
+    if (currentMajorTab === 'reply' && currentSubTab === 'slacking') {
+        const batchToolbar = document.getElementById('batch-ops-toolbar');
+        if (batchToolbar) batchToolbar.style.display = 'none';
+        if (addBtnEl) addBtnEl.style.display = 'none';
+        if (window.SlackingFeature && typeof window.SlackingFeature.renderManagerUI === 'function') {
+            window.SlackingFeature.renderManagerUI(list);
+        } else {
+            list.innerHTML = '<div style="padding:30px 16px;text-align:center;color:var(--text-secondary);font-size:13px;">摸鱼功能模块未加载</div>';
+        }
+        return;
+    }
+
     _renderModernToolbar();
 
     let itemsToRender = [];

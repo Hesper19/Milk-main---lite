@@ -1361,14 +1361,19 @@ function initComboMenu() {
         };
         wrapper.appendChild(customBtn);
 
-        const userPresets = [
-            "拍了拍对方的头",
-            "戳了戳对方的脸颊",
-            "抱住了对方",
-            "给对方比了个心",
-            "牵起了对方的手",
-            "看着对方发呆"
-        ];
+        // 快捷动作改为读取真正的 customPokes（系统随机拍一拍用的就是这份数据），
+        // 这样用户在「自定义回复 → 拍一拍」里新增的动作，自己也能在这里用到；
+        // 只有在 customPokes 异常缺失时才退回最早写死的几条兜底文案。
+        const userPresets = (typeof customPokes !== 'undefined' && Array.isArray(customPokes) && customPokes.length)
+            ? customPokes
+            : [
+                "拍了拍对方的头",
+                "戳了戳对方的脸颊",
+                "抱住了对方",
+                "给对方比了个心",
+                "牵起了对方的手",
+                "看着对方发呆"
+            ];
 
         const title = document.createElement('div');
         title.style.fontSize = '12px';

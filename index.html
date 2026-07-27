@@ -196,6 +196,7 @@
             </div>
             <div class="header-actions">
                 <button id="session-manager-btn" class="action-btn" title="会话管理"><i class="fas fa-comments"></i></button>
+                <button id="slacking-btn" class="action-btn" title="摸鱼"><i class="fas fa-mug-hot"></i></button>
                 <button id="group-chat-btn" class="action-btn" title="群聊设置"><i class="fas fa-users"></i></button>
                 <button id="daily-greeting-btn" class="action-btn" title="今日公告" onclick="reopenDailyGreeting()"><i class="fas fa-newspaper"></i></button>
                 <button id="theme-toggle" class="action-btn" title="切换主题"><i class="fas fa-moon"></i></button>
@@ -215,6 +216,31 @@
                 <div class="status" id="my-status-container">
                     <span id="my-status-text">在线</span>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 摸鱼功能展示横幅（独立封装于 js/features/slacking.js，本处仅为容器标记） ============ -->
+    <div id="slacking-banner" class="slacking-banner" style="display:none;">
+        <div class="slacking-banner-inner">
+            <div class="slacking-icon"><i class="fas fa-mug-hot"></i></div>
+            <div class="slacking-info">
+                <div class="slacking-line slacking-line-main">
+                    <span class="slacking-tag">摸鱼中</span>
+                    <span id="slacking-duration">-- 小时</span>
+                </div>
+                <div class="slacking-line">
+                    <i class="fas fa-map-marker-alt"></i>
+                    <span id="slacking-location">--</span>
+                </div>
+                <div class="slacking-line">
+                    <i class="fas fa-bolt"></i>
+                    <span id="slacking-event">--</span>
+                </div>
+            </div>
+            <div class="slacking-actions">
+                <button id="slacking-reroll-btn" class="slacking-action-btn" title="换一个"><i class="fas fa-dice"></i></button>
+                <button id="slacking-close-btn" class="slacking-action-btn" title="收起"><i class="fas fa-times"></i></button>
             </div>
         </div>
     </div>
@@ -368,6 +394,7 @@
 </div>
     </div>
 
+    </div><!-- /main-chat-area（原文件此处缺少闭合标签，导致下方所有弹窗被错误嵌套进聊天区域，造成布局错乱，现已修复） -->
 
     <div class="modal" id="edit-modal" style="z-index:3000;">
         <div class="modal-content">
@@ -2218,6 +2245,7 @@
     <script src="js/utils.js"></script>
     <script src="js/backup-engine.js"></script>
     <script src="js/state.js"></script>
+    <script src="common-chars.js"></script>
     <script src="js/core.js"></script>
 
     <!-- == 功能模块 == -->
@@ -2227,9 +2255,13 @@
     <script src="js/features/theme-editor.js"></script>
     <script src="js/features/group-chat.js"></script>
     <script src="js/features/call.js"></script>
+    <!-- 摸鱼功能：数据与逻辑已封装在同一个文件中 -->
+    <script src="js/features/slacking.js"></script>
 
     <!-- == 合并模块 == -->
     <script src="js/games.js"></script> 
+    <!-- 系统随机塔罗/雷诺曼占卜回复功能：需复用上面 games.js 里的牌库数据，故放在其后加载 -->
+    <script src="js/features/fate-reply.js"></script>
     <script src="js/features.js"></script> 
     <script src="js/data.js"></script>
     <script src="js/onboarding.js"></script> 

@@ -447,6 +447,7 @@ const LIBRARY_CONFIG = {
         title: "回复库管理",
         tabs: [
             { id: 'custom', name: '主字卡', mode: 'list' },
+            { id: 'slacking', name: '摸鱼', mode: 'list' },
             { id: 'emojis', name: 'Emoji', mode: 'grid' },
             { id: 'stickers', name: '表情库', mode: 'grid' }
         ]
@@ -1588,6 +1589,9 @@ if (!isBatchMode && type === 'normal') {
             ro.observe(inputArea);
         })();
 
+        // 常用简体汉字库与随机取字函数已独立封装到 common-chars.js
+        // （通过 <script> 在 core.js 之前引入，运行时以 window.COMMON_CHARS_3500 / window.genRandomCharPhrase 提供）
+
         window.simulateReply = function() {
             function showTypingIndicator() {
                 if (!settings.typingIndicatorEnabled) return;
@@ -1639,8 +1643,63 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                 return;
             }
 
-            const replyCount = Math.random() < 0.75 ? 1: (Math.random() < 0.95 ? 2: 3);
+            // ── 系统随机占卜回复：1% 概率抽取雷诺曼/塔罗牌代替普通回复
+            //    （独立封装于 js/features/fate-reply.js，此处只做一次接口调用）──
+            if (window.FateReplyFeature && typeof window.FateReplyFeature.maybeGenerate === 'function') {
+                const fateReplyText = window.FateReplyFeature.maybeGenerate();
+                if (fateReplyText) {
+                    showTypingIndicator();
+                    const fateDelay = settings.replyDelayMin + Math.random() * (settings.replyDelayMax - settings.replyDelayMin);
+                    setTimeout(() => {
+                        try {
+                            addMessage({
+                                id: Date.now(),
+                                sender: settings.partnerName || '对方',
+                                text: fateReplyText,
+                                timestamp: new Date(),
+                                status: 'received',
+                                favorited: false,
+                                note: null,
+                                replyTo: null,
+                                type: 'normal'
+                            });
+                            if (typeof window._sendPartnerNotification === 'function') {
+                                window._sendPartnerNotification(settings.partnerName || '对方', fateReplyText);
+                            }
+                            playSound('message');
+                        } catch (e) {
+                            console.error('[simulateReply] 占卜回复渲染出错:', e);
+                        } finally {
+                            try {
+                                if (window._typingIndicatorAutoHideTimer) {
+                                    clearTimeout(window._typingIndicatorAutoHideTimer);
+                                    window._typingIndicatorAutoHideTimer = null;
+                                }
+                            } catch (e2) {}
+                            const _tiW = document.getElementById('typing-indicator-wrapper');
+                            if (_tiW) {
+                                const _tiInner = _tiW.querySelector('.typing-indicator');
+                                if (_tiInner) {
+                                    _tiInner.classList.add('hiding');
+                                    setTimeout(function () {
+                                        _tiW.style.display = 'none';
+                                        if (_tiInner) _tiInner.classList.remove('hiding');
+                                    }, 240);
+                                } else {
+                                    _tiW.style.display = 'none';
+                                }
+                            }
+                        }
+                    }, fateDelay);
+                    return;
+                }
+            }
+
+            // 拼字卡（合并 2~3 条回复）概率降到 15%：85% 概率只发 1 条，
+            // 剩下 15% 里维持原来 2 条:3 条 = 4:1 的比例（即 12% 概率 2 条，3% 概率 3 条）。
+            const replyCount = Math.random() < 0.85 ? 1: (Math.random() < 0.8 ? 2: 3);
             if (!customReplies || customReplies.length === 0) {
+                (function(){try{if(window._typingIndicatorAutoHideTimer){clearTimeout(window._typingIndicatorAutoHideTimer);window._typingIndicatorAutoHideTimer=null;}}catch(e){}var _tiW=document.getElementById('typing-indicator-wrapper');if(_tiW){var _tiInner=_tiW.querySelector('.typing-indicator');if(_tiInner){_tiInner.classList.add('hiding');setTimeout(function(){_tiW.style.display='none';if(_tiInner)_tiInner.classList.remove('hiding');},240);}else{_tiW.style.display='none';}}})();
                 showNotification('回复库为空，请先到「自定义回复」中添加内容', 'info', 3500);
                 return;
             }
@@ -1659,36 +1718,68 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                 .map(r => String(r || '').trim())
                 .filter(Boolean);
             if (!replyPoolOnce.length) {
+                (function(){try{if(window._typingIndicatorAutoHideTimer){clearTimeout(window._typingIndicatorAutoHideTimer);window._typingIndicatorAutoHideTimer=null;}}catch(e){}var _tiW=document.getElementById('typing-indicator-wrapper');if(_tiW){var _tiInner=_tiW.querySelector('.typing-indicator');if(_tiInner){_tiInner.classList.add('hiding');setTimeout(function(){_tiW.style.display='none';if(_tiInner)_tiInner.classList.remove('hiding');},240);}else{_tiW.style.display='none';}}})();
                 showNotification('回复库可用内容为空（可能被分组禁用或屏蔽），请到「自定义回复」中调整', 'info', 4000);
                 return;
             }
 
             // 确认有可用回复后再展示“正在输入中”，避免空转
             showTypingIndicator();
-            let delay = 0;
             const recentUserMsgs = settings.replyEnabled
                 ? messages.filter(m => m.sender === 'user' && m.text).slice(-10)
                 : [];
-            for (let i = 0; i < replyCount; i++) {
-                const delayRange = settings.replyDelayMax - settings.replyDelayMin;
-                delay += settings.replyDelayMin + Math.random() * delayRange;
-                setTimeout(() => {
-                    try {
-                    const replyPool = replyPoolOnce;
-                    // 被屏蔽或无效项直接换下一个，尽量保证每次都产出可用回复
-                    let replyText = '';
-                    for (let t = 0; t < 6; t++) {
-                        const picked = replyPool[Math.floor(Math.random() * replyPool.length)];
-                        if (picked && String(picked).trim()) {
-                            replyText = String(picked).trim();
-                            break;
-                        }
-                    }
-                    if (!replyText && i === replyCount - 1) {
-                        (function(){try{if(window._typingIndicatorAutoHideTimer){clearTimeout(window._typingIndicatorAutoHideTimer);window._typingIndicatorAutoHideTimer=null;}}catch(e){}var _tiW=document.getElementById('typing-indicator-wrapper');if(_tiW){var _tiInner=_tiW.querySelector('.typing-indicator');if(_tiInner){_tiInner.classList.add('hiding');setTimeout(function(){_tiW.style.display='none';if(_tiInner)_tiInner.classList.remove('hiding');},240);}else{_tiW.style.display='none';}}})();
-                        return;
-                    }
 
+            // ── 从回复池中随机抽取 1~3 条【互不重复】的句子，合并为一条消息，用 '/' 拼接 ──
+            const pickUniqueReplies = (pool, count) => {
+                const shuffled = pool.slice().sort(() => Math.random() - 0.5);
+                const picked = [];
+                const seen = new Set();
+                for (const item of shuffled) {
+                    if (picked.length >= count) break;
+                    if (!seen.has(item)) {
+                        seen.add(item);
+                        picked.push(item);
+                    }
+                }
+                return picked;
+            };
+            const pickedReplies = pickUniqueReplies(replyPoolOnce, replyCount);
+
+            // ── 除本地字卡库外，同时按 5% 概率随机附加 0~5 个常用简体汉字组成的字符短句（同样用 '/' 拼接）──
+            // 注意：genRandomCharPhrase / COMMON_CHARS_3500 来自 common-chars.js，如果那个文件没有
+            // 正确加载（比如路径不对导致 404），这两个变量就会不存在。之前这里没有做存在性判断，
+            // 一旦缺失就会直接抛出 ReferenceError，导致下面的回复逻辑整个中断执行——
+            // 而这一步是在"正在输入"已经显示之后、消息真正发出之前，所以一旦这里报错，
+            // 就会表现为"正在输入"卡住不动、消息怎么等都发不出来。这里加上防御性判断，
+            // 缺失时就跳过这个附加的随机字符短句功能，不影响正常回复继续执行。
+            //
+            // 频率说明：common-chars.js 里的 genRandomCharPhrase 现在最多取 5 个字（0~5），
+            // 内部本身有 1/6 的概率随机生成 0 个字符（等于本次不附加），
+            // 也就是"调用一次、实际出现"的概率是 5/6。
+            // 这里外层再加一道 6% 的门槛，6% × (5/6) 恰好等于 5%，
+            // 这样整体出现频率精确是 5%，不需要额外改动 common-chars.js 里的调用方式。
+            let charPhrase = '';
+            try {
+                if (Math.random() < 0.06 && typeof genRandomCharPhrase === 'function' && typeof COMMON_CHARS_3500 !== 'undefined') {
+                    charPhrase = genRandomCharPhrase(COMMON_CHARS_3500) || '';
+                }
+            } catch (e) {
+                console.warn('[simulateReply] genRandomCharPhrase 调用失败，已跳过该附加内容:', e);
+                charPhrase = '';
+            }
+            if (charPhrase) pickedReplies.push(charPhrase);
+
+            if (!pickedReplies.length) {
+                (function(){try{if(window._typingIndicatorAutoHideTimer){clearTimeout(window._typingIndicatorAutoHideTimer);window._typingIndicatorAutoHideTimer=null;}}catch(e){}var _tiW=document.getElementById('typing-indicator-wrapper');if(_tiW){var _tiInner=_tiW.querySelector('.typing-indicator');if(_tiInner){_tiInner.classList.add('hiding');setTimeout(function(){_tiW.style.display='none';if(_tiInner)_tiInner.classList.remove('hiding');},240);}else{_tiW.style.display='none';}}})();
+                return;
+            }
+            const replyText = pickedReplies.join(' / ');
+
+            const delayRange = settings.replyDelayMax - settings.replyDelayMin;
+            const delay = settings.replyDelayMin + Math.random() * delayRange;
+
+            setTimeout(() => {
+                try {
                     let disabledStickerItems = new Set();
                     try {
                         const raw = localStorage.getItem('disabledStickerItems');
@@ -1711,14 +1802,14 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                     }
 
                     addMessage({
-                        id: Date.now() + i,
+                        id: Date.now(),
                         sender: settings.partnerName || '对方',
                         text: finalText,
                         timestamp: new Date(),
                         status: 'received',
                         favorited: false,
                         note: null,
-                        replyTo: (i === 0 && recentUserMsgs.length > 0 && Math.random() < 0.3)
+                        replyTo: (recentUserMsgs.length > 0 && Math.random() < 0.3)
                             ? (function(){ const m = recentUserMsgs[Math.floor(Math.random() * recentUserMsgs.length)]; return { id: m.id, text: m.text, sender: m.sender }; })()
                             : null,
                         type: 'normal'
@@ -1732,7 +1823,7 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                         const randomSticker = enabledStickerPool[Math.floor(Math.random() * enabledStickerPool.length)];
                         setTimeout(() => {
                             addMessage({
-                                id: Date.now() + i + 2000,
+                                id: Date.now() + 2000,
                                 sender: settings.partnerName || '对方',
                                 text: '',
                                 timestamp: new Date(),
@@ -1752,7 +1843,7 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                     if (separateEmoji) {
                         setTimeout(() => {
                             addMessage({
-                                id: Date.now() + i + 1000,
+                                id: Date.now() + 1000,
                                 sender: settings.partnerName || '对方',
                                 text: separateEmoji,
                                 timestamp: new Date(),
@@ -1765,42 +1856,39 @@ if (partnerPersonas && partnerPersonas.length > 0 && Math.random() < 0.3) {
                         }, 300 + Math.random() * 400);
                     }
 
-                    if (i === replyCount - 1) {
-                        (function() {
-                            try {
-                                if (window._typingIndicatorAutoHideTimer) {
-                                    clearTimeout(window._typingIndicatorAutoHideTimer);
-                                    window._typingIndicatorAutoHideTimer = null;
-                                }
-                            } catch (e) {}
-                            var _tiW = document.getElementById('typing-indicator-wrapper');
-                            if (_tiW) {
-                                var _tiInner = _tiW.querySelector('.typing-indicator');
-                                if (_tiInner) {
-                                    _tiInner.classList.add('hiding');
-                                    setTimeout(function() {
-                                        _tiW.style.display = 'none';
-                                        if (_tiInner) _tiInner.classList.remove('hiding');
-                                    }, 240);
-                                } else {
-                                    _tiW.style.display = 'none';
-                                }
-                            }
-                        })();
-                    }
-                    } catch (e) {
-                        console.error('[simulateReply] 渲染/回填出错:', e);
-                        // 机制性兜底：出错时至少让“正在输入中”消失，避免假死
+                    (function() {
                         try {
-                            (function(){
-                                try { if (window._typingIndicatorAutoHideTimer) { clearTimeout(window._typingIndicatorAutoHideTimer); window._typingIndicatorAutoHideTimer = null; } } catch (e2) {}
-                                var _tiW2 = document.getElementById('typing-indicator-wrapper');
-                                if (_tiW2) _tiW2.style.display = 'none';
-                            })();
-                        } catch (e2) {}
-                    }
-                }, delay);
-            }
+                            if (window._typingIndicatorAutoHideTimer) {
+                                clearTimeout(window._typingIndicatorAutoHideTimer);
+                                window._typingIndicatorAutoHideTimer = null;
+                            }
+                        } catch (e) {}
+                        var _tiW = document.getElementById('typing-indicator-wrapper');
+                        if (_tiW) {
+                            var _tiInner = _tiW.querySelector('.typing-indicator');
+                            if (_tiInner) {
+                                _tiInner.classList.add('hiding');
+                                setTimeout(function() {
+                                    _tiW.style.display = 'none';
+                                    if (_tiInner) _tiInner.classList.remove('hiding');
+                                }, 240);
+                            } else {
+                                _tiW.style.display = 'none';
+                            }
+                        }
+                    })();
+                } catch (e) {
+                    console.error('[simulateReply] 渲染/回填出错:', e);
+                    // 机制性兜底：出错时至少让“正在输入中”消失，避免假死
+                    try {
+                        (function(){
+                            try { if (window._typingIndicatorAutoHideTimer) { clearTimeout(window._typingIndicatorAutoHideTimer); window._typingIndicatorAutoHideTimer = null; } } catch (e2) {}
+                            var _tiW2 = document.getElementById('typing-indicator-wrapper');
+                            if (_tiW2) _tiW2.style.display = 'none';
+                        })();
+                    } catch (e2) {}
+                }
+            }, delay);
         }
 
 function showModal(modalElement, focusElement = null) {

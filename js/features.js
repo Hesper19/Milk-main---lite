@@ -479,7 +479,10 @@ function showPokeTab() {
     area.style.flexDirection = 'column';
     area.style.gap = '8px';
     
-    const quickPokes = customPokes.slice(0, 6);
+    // 展示 customPokes 全部内容（而非只取前6条），保证用户自己添加的自定义拍一拍动作
+    // 和系统随机抽取时用的是同一份完整列表，双方都能用到；面板本身可滚动，不会因为
+    // 条目变多而超出显示范围。
+    const quickPokes = customPokes;
     
     quickPokes.forEach(pokeText => {
         const cleanPokeText = (typeof window._sanitizePokeTextForDisplay === 'function')
